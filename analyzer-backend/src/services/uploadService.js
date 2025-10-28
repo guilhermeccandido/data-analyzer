@@ -1,26 +1,51 @@
-const xlsx = require("xlsx");
-const fs = require("fs");
+const xlsx = require('xlsx');
+const fs = require('fs');
+const saleRepository = require('../repositories/saleRepository');
+const logger = require('../config/logger');
 
-/**
- * Processa um arquivo Excel, extraindo os dados da primeira planilha.
- * @param {string} filePath - O caminho para o arquivo Excel.
- * @returns {Array<Object>} Um array de objetos representando as linhas da planilha.
- */
-const processExcelFile = (filePath) => {
+const processAndSaveSales = async (filePath, userId) => {
   try {
-    // 1. Ler o arquivo Excel
     const workbook = xlsx.readFile(filePath);
-
-    // 2. Pegar o nome da primeira planilha
     const sheetName = workbook.SheetNames[0];
     const worksheet = workbook.Sheets[sheetName];
+    const rawData = xlsx.utils.sheet_to_json(worksheet, { raw: false });
 
-    // 3. Converter a planilha em JSON
-    const data = xlsx.utils.sheet_to_json(worksheet);
+    logger.info(`Dados brutos extraídos do Excel: ${rawData.length} linhas.`);
 
-    return data;
+    const cleanedData = rawData.map(row => {
+      const saleDateValue = row.Data;
+      if (!saleDateValue) return null;
+
+      const date = new Date(saleDateValue);
+      if (isNaN(date.getTime())) return null;
+
+      return {
+        product: String(row.Produto || ''),
+        quantity: parseInt(row.Quantidade || 0),
+        price: parseFloat(String(row.Preço || '0').replace(',', '.')),
+        seller: String(row.Vendedor || ''),
+        region: String(row.Região || ''),
+        saleDate: new Date(Date.UTC(
+          date.getUTCFullYear(),
+          date.getUTCMonth(),
+          date.getUTCDate()
+        )),
+        userId: userId,
+      };
+    }).filter(sale => sale && sale.product && sale.quantity > 0);
+
+    if (cleanedData.length === 0) {
+      logger.warn('Nenhum dado válido encontrado no arquivo Excel após a limpeza.');
+      return { savedCount: 0, totalRows: rawData.length };
+    }
+
+    const result = await saleRepository.saveManySales(cleanedData);
+    return { savedCount: result.count, totalRows: rawData.length };
+
+  } catch (error) {
+    logger.error(`Erro no serviço ao processar e salvar vendas: ${error.message}`, { stack: error.stack });
+    throw error;
   } finally {
-    // 4. Garante que o arquivo seja removido mesmo se ocorrer um erro durante o processamento
     if (fs.existsSync(filePath)) {
       fs.unlinkSync(filePath);
     }
@@ -28,5 +53,5 @@ const processExcelFile = (filePath) => {
 };
 
 module.exports = {
-  processExcelFile,
+  processAndSaveSales,
 };

@@ -1,29 +1,27 @@
-const uploadService = require("../services/uploadService");
-const logger = require("../config/logger"); // <-- 1. Importe o logger
+const uploadService = require('../services/uploadService');
+const logger = require('../config/logger');
 
-const handleFileUpload = (req, res) => {
+const handleFileUpload = async (req, res) => {
   if (!req.file) {
-    logger.warn("Tentativa de upload sem arquivo."); // <-- Log de aviso
-    return res.status(400).json({ error: "Nenhum arquivo foi enviado." });
+    logger.warn('Tentativa de upload sem arquivo.');
+    return res.status(400).json({ error: 'Nenhum arquivo foi enviado.' });
   }
 
   try {
     const filePath = req.file.path;
-    const data = uploadService.processExcelFile(filePath);
+    const userId = req.user.id;
 
-    logger.info(`Arquivo "${req.file.originalname}" processado com sucesso.`); // <-- Log de informação
+    const result = await uploadService.processAndSaveSales(filePath, userId);
+
+    logger.info(`Arquivo "${req.file.originalname}" processado para o usuário ${userId}. ${result.savedCount} de ${result.totalRows} linhas salvas.`);
 
     res.status(200).json({
-      message: "Arquivo processado com sucesso!",
-      filename: req.file.originalname,
-      data: data,
+      message: `Arquivo processado com sucesso. ${result.savedCount} de ${result.totalRows} linhas válidas foram salvas no banco de dados.`,
     });
+
   } catch (error) {
-    // 2. Substitua o console.error pelo logger.error
-    logger.error(`Erro ao processar o arquivo: ${error.message}`, {
-      stack: error.stack,
-    });
-    res.status(500).json({ error: "Falha ao processar o arquivo Excel." });
+    logger.error(`Erro no controller ao processar o arquivo: ${error.message}`, { stack: error.stack });
+    res.status(500).json({ error: 'Falha ao processar e salvar os dados do arquivo.' });
   }
 };
 

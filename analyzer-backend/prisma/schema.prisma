@@ -1,0 +1,35 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+
+model Sale {
+  id        String   @id @default(cuid())
+  product   String
+  quantity  Int
+  price     Float
+  saleDate  DateTime
+  seller    String
+  region    String
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  userId String // Chave estrangeira
+  user   User   @relation(fields: [userId], references: [id])
+}
+
+model User {
+  id        String   @id @default(cuid())
+  email     String   @unique // O email de cada usuário deve ser único
+  name      String
+  password  String   // Armazenaremos a senha com hash, nunca em texto plano
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  sales Sale[]
+}
