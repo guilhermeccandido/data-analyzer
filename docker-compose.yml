@@ -1,17 +1,42 @@
 version: '3.8'
+
 services:
   postgres-db:
-    image: postgres:14-alpine
-    container_name: data-analyzer-postgres
-    restart: always
-    environment:
-      POSTGRES_USER: postgres
-      POSTGRES_PASSWORD: postgres
-      POSTGRES_DB: data_analyzer_db
+    image: postgres:15-alpine
+    container_name: data-analyzer-db
     ports:
       - "5433:5432"
     volumes:
-      - pgdata-analyzer:/var/lib/postgresql/data
+      - postgres-data:/var/lib/postgresql/data
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: admin
+      POSTGRES_DB: data_analyzer_db
+    restart: unless-stopped
+
+  backend:
+    build:
+      context: ./analyzer-backend
+    container_name: data-analyzer-backend
+    ports:
+      - "3002:3002"
+    environment:
+      DATABASE_URL: "postgresql://postgres:admin@postgres-db:5432/data_analyzer_db"
+      JWT_SECRET: "SUA_CHAVE_SECRETA_AQUI"
+      OPENAI_API_KEY: "sk-SUA_CHAVE_DA_OPENAI_AQUI"
+    depends_on:
+      - postgres-db
+    restart: unless-stopped
+
+  frontend:
+    build:
+      context: ./analyzer-frontend
+    container_name: data-analyzer-frontend
+    ports:
+      - "80:80"
+    depends_on:
+      - backend
+    restart: unless-stopped
 
 volumes:
-  pgdata-analyzer:
+  postgres-data:
